@@ -1,0 +1,189 @@
+name: APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Create files
+        run: |
+          J=app/src/main/java/com/fathkuruni/app
+          mkdir -p $J
+          cat > settings.gradle <<'E'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          E
+          cat > app/build.gradle <<'E'
+          plugins { id 'com.android.application' version '8.5.2' }
+          android {
+              namespace 'com.fathkuruni.app'
+              compileSdk 34
+              defaultConfig { applicationId 'com.fathkuruni.app'; minSdk 26; targetSdk 34; versionCode 1; versionName '1.0' }
+          }
+          E
+          cat > app/src/main/AndroidManifest.xml <<'E'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+            <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+            <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
+            <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32"/>
+            <application android:label="فذكروني أذكركم" android:icon="@android:drawable/ic_popup_reminder" android:supportsRtl="true">
+              <activity android:name=".MainActivity" android:exported="true">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+              <receiver android:name=".Reminder" android:exported="false">
+                <intent-filter>
+                  <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                  <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                </intent-filter>
+              </receiver>
+            </application>
+          </manifest>
+          E
+          cat > $J/Reminder.java <<'E'
+          package com.fathkuruni.app;
+          import android.app.*;
+          import android.content.*;
+          import java.util.Calendar;
+
+          public class Reminder extends BroadcastReceiver {
+              static final String[] DHIKR = {
+                  "سبحان الله وبحمده والحمد لله والله أكبر عدد خلقه، ورضا نفسه، وزنة عرشه، ومداد كلماته.",
+                  "سبحان الله والحمد لله والله أكبر عدد ما خلق، وسبحان الله والحمد لله والله أكبر ملء ما خلق، وسبحان الله والحمد لله والله أكبر عدد ما في الأرض والسماء، وسبحان الله والحمد لله والله أكبر ملء ما في الأرض والسماء، وسبحان الله والحمد لله والله أكبر عدد ما أحصى كتابه، وسبحان الله والحمد لله والله أكبر ملء ما أحصى كتابه، وسبحان الله والحمد لله والله أكبر عدد كل شيء، وسبحان الله والحمد لله والله أكبر ملء كل شيء."
+              };
+
+              static SharedPreferences prefs(Context c) {
+                  return c.getSharedPreferences("p", 0);
+              }
+
+              public void onReceive(Context c, Intent i) {
+                  if (!prefs(c).getBoolean("on", false)) return;
+                  if ("SHOW".equals(i.getAction())) show(c);
+                  schedule(c);
+              }
+
+              static void show(Context c) {
+                  NotificationManager nm = c.getSystemService(NotificationManager.class);
+                  NotificationChannel ch = new NotificationChannel("dhikr", "الأذكار", NotificationManager.IMPORTANCE_DEFAULT);
+                  ch.setSound(null, null);
+                  ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+                  nm.createNotificationChannel(ch);
+                  int n = prefs(c).getInt("n", 0);
+                  prefs(c).edit().putInt("n", n + 1).apply();
+                  String text = DHIKR[n % 2];
+                  PendingIntent open = PendingIntent.getActivity(c, 1, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+                  nm.notify(1, new Notification.Builder(c, "dhikr")
+                      .setSmallIcon(android.R.drawable.ic_popup_reminder)
+                      .setContentTitle("فذكروني أذكركم")
+                      .setContentText(text)
+                      .setStyle(new Notification.BigTextStyle().bigText(text))
+                      .setVisibility(Notification.VISIBILITY_PUBLIC)
+                      .setContentIntent(open)
+                      .build());
+              }
+
+              static PendingIntent alarm(Context c) {
+                  return PendingIntent.getBroadcast(c, 0, new Intent(c, Reminder.class).setAction("SHOW"), PendingIntent.FLAG_IMMUTABLE);
+              }
+
+              static void schedule(Context c) {
+                  Calendar t = Calendar.getInstance();
+                  t.set(Calendar.SECOND, 0);
+                  t.set(Calendar.MILLISECOND, 0);
+                  t.add(Calendar.MINUTE, 30 - t.get(Calendar.MINUTE) % 30);
+                  int m = t.get(Calendar.HOUR_OF_DAY) * 60 + t.get(Calendar.MINUTE);
+                  if (m < 6 * 60 || m > 22 * 60) {
+                      if (m > 22 * 60) t.add(Calendar.DATE, 1);
+                      t.set(Calendar.HOUR_OF_DAY, 6);
+                      t.set(Calendar.MINUTE, 0);
+                  }
+                  AlarmManager am = c.getSystemService(AlarmManager.class);
+                  try {
+                      am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t.getTimeInMillis(), alarm(c));
+                  } catch (SecurityException e) {
+                      am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t.getTimeInMillis(), alarm(c));
+                  }
+              }
+          }
+          E
+          cat > $J/MainActivity.java <<'E'
+          package com.fathkuruni.app;
+          import android.app.*;
+          import android.os.*;
+          import android.view.View;
+          import android.widget.*;
+
+          public class MainActivity extends Activity {
+              LinearLayout box;
+              TextView status;
+
+              protected void onCreate(Bundle b) {
+                  super.onCreate(b);
+                  box = new LinearLayout(this);
+                  box.setOrientation(LinearLayout.VERTICAL);
+                  box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+                  box.setPadding(48, 48, 48, 48);
+                  status = text("", 18);
+                  button("تشغيل التذكير", v -> set(true));
+                  button("إيقاف التذكير", v -> set(false));
+                  for (String d : Reminder.DHIKR) text(d, 22);
+                  ScrollView s = new ScrollView(this);
+                  s.setFitsSystemWindows(true);
+                  s.addView(box);
+                  setContentView(s);
+                  if (Build.VERSION.SDK_INT >= 33)
+                      requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
+                  if (Reminder.prefs(this).getBoolean("on", false)) Reminder.schedule(this);
+                  refresh();
+              }
+
+              TextView text(String s, int size) {
+                  TextView t = new TextView(this);
+                  t.setText(s);
+                  t.setTextSize(size);
+                  t.setPadding(0, 24, 0, 24);
+                  box.addView(t);
+                  return t;
+              }
+
+              void button(String s, View.OnClickListener l) {
+                  Button btn = new Button(this);
+                  btn.setText(s);
+                  btn.setOnClickListener(l);
+                  box.addView(btn);
+              }
+
+              void set(boolean on) {
+                  Reminder.prefs(this).edit().putBoolean("on", on).apply();
+                  if (on) {
+                      Reminder.show(this);
+                      Reminder.schedule(this);
+                  } else {
+                      getSystemService(AlarmManager.class).cancel(Reminder.alarm(this));
+                      getSystemService(NotificationManager.class).cancelAll();
+                  }
+                  refresh();
+              }
+
+              void refresh() {
+                  status.setText(Reminder.prefs(this).getBoolean("on", false)
+                      ? "التذكير يعمل: كل نصف ساعة من 6 صباحًا إلى 10 مساءً"
+                      : "التذكير متوقف");
+              }
+          }
+          E
+      - run: gradle assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fathkuruni-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
