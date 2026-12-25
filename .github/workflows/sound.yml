@@ -1,0 +1,52 @@
+name: Sound
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/sound.yml', '*.mp3']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Prepare
+        env:
+          KEY: ${{ secrets.KEY }}
+        run: |
+          cat > prepare.py <<'E'
+          import os, shutil, subprocess, yaml
+          steps = yaml.safe_load(open('.github/workflows/apk.yml', encoding='utf-8'))['jobs']['build']['steps']
+          code = [s for s in steps if s.get('name') == 'Create files'][0]['run']
+          subprocess.run(['bash', '-e', '-c', code], check=True)
+
+          def edit(path, old, new):
+              text = open(path, encoding='utf-8').read()
+              assert old in text, old
+              open(path, 'w', encoding='utf-8').write(text.replace(old, new))
+
+          java = 'app/src/main/java/com/fathkuruni/app/Reminder.java'
+          edit(java, 'NotificationChannel ch = new NotificationChannel("dhikr", ',
+               'int k = prefs(c).getInt("n", 0) % 2; NotificationChannel ch = new NotificationChannel("voice" + k, ')
+          edit(java, 'ch.setSound(null, null);',
+               'ch.setSound(android.net.Uri.parse("android.resource://com.fathkuruni.app/raw/dhikr" + (k + 1)), new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION).build());')
+          edit(java, 'new Notification.Builder(c, "dhikr")', 'new Notification.Builder(c, "voice" + k)')
+          edit('app/build.gradle', 'versionCode 1;', 'versionCode %d;' % (int(os.environ['GITHUB_RUN_NUMBER']) + 1))
+          open('app/build.gradle', 'a').write("android { signingConfigs { debug { storeFile file('../key.p12'); storePassword 'fathkuruni'; keyAlias 'f'; keyPassword 'fathkuruni'; storeType 'PKCS12' } } }\n")
+          os.makedirs('app/src/main/res/raw', exist_ok=True)
+          for name in ['dhikr1.mp3', 'dhikr2.mp3']:
+              shutil.copy(name, 'app/src/main/res/raw/' + name)
+          E
+          python3 prepare.py
+          echo "$KEY" | base64 -d > key.p12
+      - run: gradle assembleDebug
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload V1 app/build/outputs/apk/debug/app-debug.apk --clobber
