@@ -1,0 +1,15 @@
+name: Publish
+on: [push, workflow_dispatch]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          gh release download V1 -p fathkuruni-apk.zip
+          unzip fathkuruni-apk.zip
+          gh release upload V1 app-debug.apk --clobber
