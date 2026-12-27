@@ -1,0 +1,152 @@
+package com.fathkuruni.app;
+import android.app.*;
+import android.os.*;
+import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.view.*;
+import android.widget.*;
+import java.util.Calendar;
+
+public class MainActivity extends Activity {
+    static final int NAVY = 0xFF0B1238, CARD = 0xFF172052, GOLD = 0xFFE2BE6C;
+    LinearLayout page;
+    TextView status, toggle;
+
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        if (getActionBar() != null) getActionBar().hide();
+        getWindow().setStatusBarColor(NAVY);
+        getWindow().setNavigationBarColor(NAVY);
+        page = box();
+        page.setPadding(dp(18), dp(18), dp(18), dp(30));
+        page.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+
+        label(page, "فذكروني أذكركم", 32, GOLD);
+        label(page, "ألا بذكر الله تطمئن القلوب", 16, Color.LTGRAY);
+
+        LinearLayout top = card();
+        status = label(top, "", 18, Color.WHITE);
+        toggle = button(top, "", true);
+        toggle.setOnClickListener(v -> set(!isOn()));
+        button(top, "جرّب التنبيه الآن", false).setOnClickListener(v -> Reminder.show(this));
+
+        for (int i = 0; i < Reminder.DHIKR.length; i++) dhikr(i);
+
+        LinearLayout help = card();
+        label(help, "إن تأخر التنبيه، استثنِ التطبيق من توفير البطارية", 16, Color.LTGRAY);
+        button(help, "إعدادات البطارية", false).setOnClickListener(v -> {
+            try {
+                startActivity(new Intent("android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS"));
+            } catch (Exception e) {
+                startActivity(new Intent("android.settings.SETTINGS"));
+            }
+        });
+
+        ScrollView s = new ScrollView(this);
+        s.setBackgroundColor(NAVY);
+        s.setFitsSystemWindows(true);
+        s.addView(page);
+        setContentView(s);
+        if (Build.VERSION.SDK_INT >= 33)
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
+    }
+
+    protected void onResume() {
+        super.onResume();
+        if (isOn()) Reminder.schedule(this);
+        refresh();
+    }
+
+    void dhikr(int i) {
+        LinearLayout c = card();
+        label(c, Reminder.DHIKR[i], 22, Color.WHITE).setLineSpacing(dp(8), 1f);
+        TextView count = button(c, "", false);
+        String today = Calendar.getInstance().get(Calendar.YEAR) + "-" + Calendar.getInstance().get(Calendar.DAY_OF_YEAR);
+        String key = "c" + i + "-" + today;
+        count.setText("ذكرتُ  " + Reminder.prefs(this).getInt(key, 0));
+        count.setOnClickListener(v -> {
+            int n = Reminder.prefs(this).getInt(key, 0) + 1;
+            Reminder.prefs(this).edit().putInt(key, n).apply();
+            count.setText("ذكرتُ  " + n);
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+        });
+    }
+
+    boolean isOn() {
+        return Reminder.prefs(this).getBoolean("on", false);
+    }
+
+    void set(boolean on) {
+        Reminder.prefs(this).edit().putBoolean("on", on).apply();
+        if (on) {
+            Reminder.show(this);
+            Reminder.schedule(this);
+        } else {
+            getSystemService(AlarmManager.class).cancel(Reminder.alarm(this));
+            getSystemService(NotificationManager.class).cancelAll();
+        }
+        refresh();
+    }
+
+    void refresh() {
+        toggle.setText(isOn() ? "إيقاف التذكير" : "تشغيل التذكير");
+        if (!isOn()) {
+            status.setText("التذكير متوقف");
+            return;
+        }
+        Calendar t = Calendar.getInstance();
+        t.add(Calendar.MINUTE, 30 - t.get(Calendar.MINUTE) % 30);
+        int h = t.get(Calendar.HOUR_OF_DAY), m = t.get(Calendar.MINUTE);
+        if (h < 6 || h * 60 + m > 22 * 60) { h = 6; m = 0; }
+        status.setText("التنبيه القادم: " + String.format("%d:%02d", h, m));
+    }
+
+    int dp(int v) {
+        return (int) (v * getResources().getDisplayMetrics().density);
+    }
+
+    LinearLayout box() {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        return l;
+    }
+
+    GradientDrawable shape(int color) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(dp(20));
+        g.setStroke(dp(1), GOLD);
+        return g;
+    }
+
+    LinearLayout card() {
+        LinearLayout c = box();
+        c.setBackground(shape(CARD));
+        c.setPadding(dp(18), dp(18), dp(18), dp(18));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+        p.topMargin = dp(16);
+        page.addView(c, p);
+        return c;
+    }
+
+    TextView label(LinearLayout to, String s, int size, int color) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(size);
+        t.setTextColor(color);
+        t.setTypeface(Typeface.SERIF);
+        t.setGravity(Gravity.CENTER);
+        to.addView(t, new LinearLayout.LayoutParams(-1, -2));
+        return t;
+    }
+
+    TextView button(LinearLayout to, String s, boolean filled) {
+        TextView t = label(to, s, 19, filled ? NAVY : GOLD);
+        t.setBackground(shape(filled ? GOLD : CARD));
+        t.setPadding(0, dp(12), 0, dp(12));
+        ((LinearLayout.LayoutParams) t.getLayoutParams()).topMargin = dp(14);
+        return t;
+    }
+}
