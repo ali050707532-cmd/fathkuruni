@@ -1,0 +1,45 @@
+name: Remove
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/remove.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KEY: ${{ secrets.KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Remove and build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sed -i '/LinearLayout adh = card();/d; /Adhkar\.show/d' MainActivity.java
+          git config user.name bot
+          git config user.email bot@users.noreply.github.com
+          git rm -q --ignore-unmatch Adhkar.java .github/workflows/adhkar.yml || true
+          git add MainActivity.java
+          git diff --cached --quiet || git commit -qm "Remove adhkar"
+          git push || echo "push skipped"
+          python3 -c "import yaml;print([x for x in yaml.safe_load(open('.github/workflows/final.yml',encoding='utf-8'))['jobs']['build']['steps'] if x.get('name')=='Write script'][0]['run'])" > w.sh
+          bash -e w.sh
+          export GITHUB_RUN_NUMBER=$((900 + GITHUB_RUN_NUMBER))
+          python3 patch.py sound.yml
+          gradle assembleDebug
+          gh release upload V1 app/build/outputs/apk/debug/app-debug.apk --clobber
+          rm -rf app settings.gradle
+          python3 patch.py store.yml
+          gradle bundleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fathkuruni-store
+          path: app/build/outputs/bundle/release/app-release.aab
