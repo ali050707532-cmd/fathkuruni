@@ -10,7 +10,7 @@ import android.widget.*;
 import java.util.Calendar;
 
 public class MainActivity extends Activity {
-    static final int NAVY = 0xFF0B1238, CARD = 0xFF172052, GOLD = 0xFFE2BE6C;
+    static final int NAVY = 0xFFF7F4EE, CARD = 0xFFFFFCF7, GOLD = 0xFF6B5030;
     LinearLayout page;
     TextView status, toggle;
 
@@ -18,16 +18,16 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         if (getActionBar() != null) getActionBar().hide();
         getWindow().setStatusBarColor(NAVY);
-        getWindow().setNavigationBarColor(NAVY);
+        getWindow().setNavigationBarColor(NAVY); getWindow().getDecorView().setBackgroundColor(NAVY); getWindow().getDecorView().setSystemUiVisibility(0x2010);
         page = box();
         page.setPadding(dp(18), dp(18), dp(18), dp(30));
         page.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
 
         label(page, "فذكروني أذكركم", 32, GOLD);
-        label(page, "ألا بذكر الله تطمئن القلوب", 16, Color.LTGRAY);
+        label(page, "ألا بذكر الله تطمئن القلوب", 16, 0xFF7A6F60);
 
         LinearLayout top = card();
-        status = label(top, "", 18, Color.WHITE);
+        status = label(top, "", 18, 0xFF1F1B16);
         toggle = button(top, "", true);
         toggle.setOnClickListener(v -> set(!isOn()));
         button(top, "جرّب التنبيه الآن", false).setOnClickListener(v -> Reminder.show(this));
@@ -35,7 +35,7 @@ public class MainActivity extends Activity {
         for (int i = Reminder.DHIKR.length - 1; i >= 0; i--) dhikr(i);
 
         LinearLayout help = card();
-        label(help, "إن تأخر التنبيه، استثنِ التطبيق من توفير البطارية", 16, Color.LTGRAY);
+        label(help, "إن تأخر التنبيه، استثنِ التطبيق من توفير البطارية", 16, 0xFF7A6F60);
         button(help, "إعدادات البطارية", false).setOnClickListener(v -> {
             try {
                 startActivity(new Intent("android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS"));
@@ -64,7 +64,7 @@ public class MainActivity extends Activity {
         });
         show.run();
         LinearLayout share = card();
-        label(share, "الدالّ على الخير كفاعله", 18, Color.WHITE);
+        label(share, "الدالّ على الخير كفاعله", 18, 0xFF1F1B16);
         button(share, "انشر التطبيق", true).setOnClickListener(v ->
             startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND)
                 .setType("text/plain")
@@ -86,7 +86,7 @@ public class MainActivity extends Activity {
 
     void dhikr(int i) {
         LinearLayout c = card();
-        label(c, Reminder.DHIKR[i], 22, Color.WHITE).setLineSpacing(dp(8), 1f);
+        label(c, Reminder.DHIKR[i], 22, 0xFF1F1B16).setLineSpacing(dp(8), 1f);
         TextView count = button(c, "", false);
         String today = Calendar.getInstance().get(Calendar.YEAR) + "-" + Calendar.getInstance().get(Calendar.DAY_OF_YEAR);
         String key = "c" + i + "-" + today;
@@ -142,7 +142,7 @@ public class MainActivity extends Activity {
         GradientDrawable g = new GradientDrawable();
         g.setColor(color);
         g.setCornerRadius(dp(20));
-        g.setStroke(dp(1), GOLD);
+        g.setStroke(dp(1), 0xFFE5D5B8);
         return g;
     }
 
