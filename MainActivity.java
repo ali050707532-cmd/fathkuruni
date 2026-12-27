@@ -44,6 +44,25 @@ public class MainActivity extends Activity {
             }
         });
 
+        LinearLayout opt = card();
+        TextView every = button(opt, "", false);
+        TextView snd = button(opt, "", false);
+        Runnable show = () -> {
+            every.setText("التكرار: كل " + Reminder.prefs(this).getInt("every", 30) + " دقيقة");
+            snd.setText(Reminder.prefs(this).getBoolean("mute", false) ? "التنبيه: صامت" : "التنبيه: بالصوت");
+        };
+        every.setOnClickListener(v -> {
+            int x = Reminder.prefs(this).getInt("every", 30);
+            Reminder.prefs(this).edit().putInt("every", x == 15 ? 30 : x == 30 ? 60 : 15).apply();
+            if (isOn()) Reminder.schedule(this);
+            refresh();
+            show.run();
+        });
+        snd.setOnClickListener(v -> {
+            Reminder.prefs(this).edit().putBoolean("mute", !Reminder.prefs(this).getBoolean("mute", false)).apply();
+            show.run();
+        });
+        show.run();
         LinearLayout share = card();
         label(share, "الدالّ على الخير كفاعله", 18, Color.WHITE);
         button(share, "انشر التطبيق", true).setOnClickListener(v ->
@@ -103,7 +122,7 @@ public class MainActivity extends Activity {
             return;
         }
         Calendar t = Calendar.getInstance();
-        t.add(Calendar.MINUTE, 30 - t.get(Calendar.MINUTE) % 30);
+        int ev = Reminder.prefs(this).getInt("every", 30); t.add(Calendar.MINUTE, ev - t.get(Calendar.MINUTE) % ev);
         int h = t.get(Calendar.HOUR_OF_DAY), m = t.get(Calendar.MINUTE);
         if (h < 6 || h * 60 + m > 22 * 60) { h = 6; m = 0; }
         status.setText("التنبيه القادم: " + String.format("%d:%02d", h, m));
