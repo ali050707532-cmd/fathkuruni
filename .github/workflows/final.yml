@@ -1,0 +1,110 @@
+name: Final
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/final.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KEY: ${{ secrets.KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Write script
+        run: |
+          cat > patch.py <<'E'
+          import sys, yaml, subprocess
+          def edit(path, old, new):
+              s = open(path, encoding='utf-8').read()
+              assert old in s, old
+              open(path, 'w', encoding='utf-8').write(s.replace(old, new))
+          M = 'MainActivity.java'
+          J = 'app/src/main/java/com/fathkuruni/app/'
+
+          def features():
+              s = open(M, encoding='utf-8').read()
+              if 'LinearLayout share' not in s:
+                  edit(M, 'ScrollView s = new ScrollView(this);', '''LinearLayout share = card();
+                  button(share, "انشر التطبيق", true).setOnClickListener(v ->
+                      startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain")
+                          .putExtra(Intent.EXTRA_TEXT, "تطبيق فذكروني أذكركم\\nhttps://tinyurl.com/For-all-people"), "انشر التطبيق")));
+                  ScrollView s = new ScrollView(this);''')
+              if 'LinearLayout opt' not in s:
+                  edit(M, 'LinearLayout share = card();', '''LinearLayout opt = card();
+                  TextView every = button(opt, "", false);
+                  TextView snd = button(opt, "", false);
+                  Runnable show = () -> {
+                      every.setText("التكرار: كل " + Reminder.prefs(this).getInt("every", 30) + " دقيقة");
+                      snd.setText(Reminder.prefs(this).getBoolean("mute", false) ? "التنبيه: صامت" : "التنبيه: بالصوت");
+                  };
+                  every.setOnClickListener(v -> {
+                      int x = Reminder.prefs(this).getInt("every", 30);
+                      Reminder.prefs(this).edit().putInt("every", x == 15 ? 30 : x == 30 ? 60 : 15).apply();
+                      if (isOn()) Reminder.schedule(this);
+                      refresh();
+                      show.run();
+                  });
+                  snd.setOnClickListener(v -> {
+                      Reminder.prefs(this).edit().putBoolean("mute", !Reminder.prefs(this).getBoolean("mute", false)).apply();
+                      show.run();
+                  });
+                  show.run();
+                  LinearLayout share = card();''')
+                  edit(M, 't.add(Calendar.MINUTE, 30 - t.get(Calendar.MINUTE) % 30);',
+                       'int ev = Reminder.prefs(this).getInt("every", 30); t.add(Calendar.MINUTE, ev - t.get(Calendar.MINUTE) % ev);')
+              s = open(M, encoding='utf-8').read()
+              old = 'for (int i = 0; i < Reminder.DHIKR.length; i++) dhikr(i);'
+              if old in s:
+                  edit(M, old, 'for (int i = Reminder.DHIKR.length - 1; i >= 0; i--) dhikr(i);')
+
+          def build(workflow):
+              steps = yaml.safe_load(open('.github/workflows/' + workflow, encoding='utf-8'))['jobs']['build']['steps']
+              subprocess.run(['bash', '-e', '-c', [x for x in steps if x.get('name') == 'Prepare'][0]['run']], check=True)
+              s = open(M, encoding='utf-8').read()
+              if workflow == 'store.yml':
+                  s = s.replace('Reminder.show(this);', 'if (Build.VERSION.SDK_INT >= 31 && !getSystemService(AlarmManager.class).canScheduleExactAlarms()) startActivity(new Intent("android.settings.REQUEST_SCHEDULE_EXACT_ALARM", android.net.Uri.parse("package:" + getPackageName()))); Reminder.show(this);')
+              open(J + 'MainActivity.java', 'w', encoding='utf-8').write(s)
+              R = J + 'Reminder.java'
+              edit(R, 't.add(Calendar.MINUTE, 30 - t.get(Calendar.MINUTE) % 30);',
+                   'int ev = prefs(c).getInt("every", 30); t.add(Calendar.MINUTE, ev - t.get(Calendar.MINUTE) % ev);')
+              edit(R, '"voice" + k', '(prefs(c).getBoolean("mute", false) ? "mute" : "voice" + k)')
+              edit(R, 'ch.setSound(android.net.Uri.parse(', 'ch.setSound(prefs(c).getBoolean("mute", false) ? null : android.net.Uri.parse(')
+              g = open('app/build.gradle').read()
+              import re, os
+              g = re.sub(r'versionCode \d+;', 'versionCode %d;' % (300 + int(os.environ['GITHUB_RUN_NUMBER'])), g)
+              open('app/build.gradle', 'w').write(g)
+
+          features() if sys.argv[1] == 'features' else build(sys.argv[1])
+          E
+      - name: Save features
+        run: |
+          python3 patch.py features
+          git config user.name bot
+          git config user.email bot@users.noreply.github.com
+          git add MainActivity.java
+          git diff --cached --quiet || (git commit -m "Add features" && git push)
+      - name: Link version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 patch.py sound.yml
+          gradle assembleDebug
+          gh release upload V1 app/build/outputs/apk/debug/app-debug.apk --clobber
+      - name: Store version
+        run: |
+          rm -rf app settings.gradle
+          python3 patch.py store.yml
+          gradle bundleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fathkuruni-store
+          path: app/build/outputs/bundle/release/app-release.aab
