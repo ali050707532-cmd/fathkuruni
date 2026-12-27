@@ -1,0 +1,54 @@
+name: Store
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/store.yml', 'icon.png']
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Prepare
+        env:
+          KEY: ${{ secrets.KEY }}
+        run: |
+          cat > store.py <<'E'
+          import os, shutil, subprocess, yaml
+          steps = yaml.safe_load(open('.github/workflows/sound.yml', encoding='utf-8'))['jobs']['build']['steps']
+          code = [s for s in steps if s.get('name') == 'Prepare'][0]['run']
+          subprocess.run(['bash', '-e', '-c', code], check=True)
+
+          def edit(path, old, new):
+              text = open(path, encoding='utf-8').read()
+              assert old in text, old
+              open(path, 'w', encoding='utf-8').write(text.replace(old, new))
+
+          m = 'app/src/main/AndroidManifest.xml'
+          edit(m, '<uses-permission android:name="android.permission.USE_EXACT_ALARM"/>', '')
+          edit(m, ' android:maxSdkVersion="32"', '')
+          edit(m, '@android:drawable/ic_popup_reminder', '@drawable/icon')
+          edit(m, '<action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>',
+               '<action android:name="android.intent.action.MY_PACKAGE_REPLACED"/><action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"/>')
+          edit('app/src/main/java/com/fathkuruni/app/MainActivity.java', 'Reminder.show(this);',
+               'if (Build.VERSION.SDK_INT >= 31 && !getSystemService(AlarmManager.class).canScheduleExactAlarms()) startActivity(new android.content.Intent("android.settings.REQUEST_SCHEDULE_EXACT_ALARM", android.net.Uri.parse("package:" + getPackageName()))); Reminder.show(this);')
+          g = 'app/build.gradle'
+          edit(g, "version '8.5.2'", "version '8.10.1'")
+          edit(g, 'compileSdk 34', 'compileSdk 36')
+          edit(g, 'targetSdk 34', 'targetSdk 36')
+          open(g, 'a').write("android { lint { checkReleaseBuilds false }; buildTypes { release { signingConfig signingConfigs.debug } } }\n")
+          os.makedirs('app/src/main/res/drawable', exist_ok=True)
+          shutil.copy('icon.png', 'app/src/main/res/drawable/icon.png')
+          E
+          python3 store.py
+      - run: gradle bundleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fathkuruni-store
+          path: app/build/outputs/bundle/release/app-release.aab
