@@ -1,0 +1,107 @@
+name: Text
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/text.yml', 'athkar.txt']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KEY: ${{ secrets.KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > add.py <<'E'
+          import re
+          s = open('MainActivity.java', encoding='utf-8').read()
+          s = '\n'.join(l for l in s.split('\n') if 'Adhkar.show' not in l and 'LinearLayout adh = card();' not in l)
+          method = '''void athkar() {
+                  Dialog d = new Dialog(this, android.R.style.Theme_Material_NoActionBar);
+                  LinearLayout l = box();
+                  l.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+                  l.setPadding(dp(18), dp(18), dp(18), dp(18));
+                  int text = android.graphics.Color.luminance(NAVY) > 0.5 ? 0xFF1F1B16 : 0xFFFFFFFF;
+                  String all = new java.util.Scanner(getResources().openRawResource(R.raw.athkar), "UTF-8").useDelimiter("\\\\A").next();
+                  java.util.ArrayList<String[]> items = new java.util.ArrayList<>();
+                  int times = 1;
+                  for (String line : all.replace("\\\\", "").split("\\n")) {
+                      String t = line.trim();
+                      if (t.isEmpty()) continue;
+                      if (t.startsWith("#") || t.contains("ما يقال")) {
+                          times = t.contains("ثلاث") ? 3 : t.contains("أربع") ? 4 : t.contains("سبع") ? 7 : t.contains("عشر") ? 10 : t.contains("مئة مرة") ? 100 : 1;
+                          items.add(new String[]{"0", t.replace("#", "").trim()});
+                          continue;
+                      }
+                      String[] last = items.isEmpty() ? null : items.get(items.size() - 1);
+                      if (last != null && !last[0].equals("0") && (t.startsWith("[") || last[1].endsWith(":")))
+                          last[1] += "\\n" + t;
+                      else items.add(new String[]{"" + times, t});
+                  }
+                  for (String[] it : items) {
+                      if (it[0].equals("0")) {
+                          label(l, it[1], 24, GOLD).setPadding(0, dp(28), 0, 0);
+                          continue;
+                      }
+                      label(l, it[1], 21, text).setPadding(0, dp(22), 0, 0);
+                      int[] left = {Integer.parseInt(it[0])};
+                      TextView b = button(l, "المتبقي: " + left[0], false);
+                      b.setOnClickListener(v -> {
+                          if (left[0] > 0) left[0]--;
+                          b.setText(left[0] == 0 ? "تم ✓" : "المتبقي: " + left[0]);
+                      });
+                  }
+                  label(l, "جمع وترتيب د. مطلق الجاسر", 15, GOLD).setPadding(0, dp(24), 0, 0);
+                  button(l, "إغلاق", true).setOnClickListener(v -> d.dismiss());
+                  ScrollView sv = new ScrollView(this);
+                  sv.setBackgroundColor(NAVY);
+                  sv.setFitsSystemWindows(true);
+                  sv.addView(l);
+                  d.setContentView(sv);
+                  d.show();
+              }
+
+              '''
+          assert 'int dp(int v)' in s
+          if 'void athkar()' in s:
+              s = re.sub(r'void athkar\(\).*?(?=int dp\(int v\))', lambda m: method, s, flags=re.S)
+          else:
+              s = s.replace('int dp(int v)', method + 'int dp(int v)')
+              s = s.replace('for (int i = ', '''LinearLayout am = card();
+                  button(am, "أذكار الصباح والمساء", true).setOnClickListener(v -> athkar());
+                  for (int i = ''', 1)
+          open('MainActivity.java', 'w', encoding='utf-8').write(s)
+          E
+          test -f athkar.txt
+          python3 add.py
+          git config user.name bot
+          git config user.email bot@users.noreply.github.com
+          git add MainActivity.java
+          git diff --cached --quiet || (git commit -qm "Athkar text" && git push)
+          python3 -c "import yaml;print([x for x in yaml.safe_load(open('.github/workflows/final.yml',encoding='utf-8'))['jobs']['build']['steps'] if x.get('name')=='Write script'][0]['run'])" > w.sh
+          bash -e w.sh
+          export GITHUB_RUN_NUMBER=$((1400 + GITHUB_RUN_NUMBER))
+          add_text() { mkdir -p app/src/main/res/raw; cp athkar.txt app/src/main/res/raw/; }
+          python3 patch.py sound.yml
+          add_text
+          gradle assembleDebug
+          gh release upload V1 app/build/outputs/apk/debug/app-debug.apk --clobber
+          rm -rf app settings.gradle
+          python3 patch.py store.yml
+          add_text
+          gradle bundleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fathkuruni-store
+          path: app/build/outputs/bundle/release/app-release.aab
