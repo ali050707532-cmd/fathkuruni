@@ -44,6 +44,12 @@ public class MainActivity extends Activity {
             }
         });
 
+        LinearLayout share = card();
+        label(share, "الدالّ على الخير كفاعله", 18, Color.WHITE);
+        button(share, "انشر التطبيق", true).setOnClickListener(v ->
+            startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND)
+                .setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, "📿 تطبيق «فذكروني أذكركم»: تذكير صوتي بالذكر، مجاني لأندرويد\nhttps://tinyurl.com/For-all-people"), "انشر التطبيق")));
         ScrollView s = new ScrollView(this);
         s.setBackgroundColor(NAVY);
         s.setFitsSystemWindows(true);
