@@ -1,0 +1,57 @@
+name: Colors
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/colors.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KEY: ${{ secrets.KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Apply colors
+        run: |
+          cat > colors.py <<'E'
+          import re
+          s = open('MainActivity.java', encoding='utf-8').read()
+          s = re.sub(r'static final int NAVY = [^;]*;', 'static final int NAVY = 0xFFF7F4EE, CARD = 0xFFFFFCF7, GOLD = 0xFF6B5030;', s)
+          s = s.replace('Color.WHITE', '0xFF1F1B16').replace('Color.LTGRAY', '0xFF7A6F60')
+          s = s.replace('g.setStroke(dp(1), GOLD);', 'g.setStroke(dp(1), 0xFFE5D5B8);')
+          if 'setSystemUiVisibility' not in s:
+              old = 'getWindow().setNavigationBarColor(NAVY);'
+              assert old in s
+              s = s.replace(old, old + ' getWindow().getDecorView().setBackgroundColor(NAVY); getWindow().getDecorView().setSystemUiVisibility(0x2010);')
+          open('MainActivity.java', 'w', encoding='utf-8').write(s)
+          E
+          python3 colors.py
+          git config user.name bot
+          git config user.email bot@users.noreply.github.com
+          git add MainActivity.java
+          git diff --cached --quiet || (git commit -m "New colors" && git push)
+          python3 -c "import yaml;print([x for x in yaml.safe_load(open('.github/workflows/final.yml',encoding='utf-8'))['jobs']['build']['steps'] if x.get('name')=='Write script'][0]['run'])" > w.sh
+          bash -e w.sh
+      - name: Build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          export GITHUB_RUN_NUMBER=$((100 + GITHUB_RUN_NUMBER))
+          python3 patch.py sound.yml
+          gradle assembleDebug
+          gh release upload V1 app/build/outputs/apk/debug/app-debug.apk --clobber
+          rm -rf app settings.gradle
+          python3 patch.py store.yml
+          gradle bundleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fathkuruni-store
+          path: app/build/outputs/bundle/release/app-release.aab
