@@ -32,7 +32,7 @@ public class MainActivity extends Activity {
         toggle.setOnClickListener(v -> set(!isOn()));
         button(top, "جرّب التنبيه الآن", false).setOnClickListener(v -> Reminder.show(this));
 
-        for (int i = 0; i < Reminder.DHIKR.length; i++) dhikr(i);
+        for (int i = Reminder.DHIKR.length - 1; i >= 0; i--) dhikr(i);
 
         LinearLayout help = card();
         label(help, "إن تأخر التنبيه، استثنِ التطبيق من توفير البطارية", 16, Color.LTGRAY);
