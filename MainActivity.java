@@ -32,9 +32,6 @@ public class MainActivity extends Activity {
         toggle.setOnClickListener(v -> set(!isOn()));
         button(top, "جرّب التنبيه الآن", false).setOnClickListener(v -> Reminder.show(this));
 
-        LinearLayout adh = card();
-        button(adh, "أذكار الصباح", true).setOnClickListener(v -> Adhkar.show(this, true));
-        button(adh, "أذكار المساء", false).setOnClickListener(v -> Adhkar.show(this, false));
         for (int i = Reminder.DHIKR.length - 1; i >= 0; i--) dhikr(i);
 
         LinearLayout help = card();
