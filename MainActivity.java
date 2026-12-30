@@ -12,6 +12,7 @@ import java.util.Calendar;
 public class MainActivity extends Activity {
     static final int NAVY = 0xFFF7F4EE, CARD = 0xFFFFFCF7, GOLD = 0xFF6B5030;
     LinearLayout page;
+    boolean autoPlay;
     TextView status, toggle;
 
     protected void onCreate(Bundle b) {
@@ -34,6 +35,18 @@ public class MainActivity extends Activity {
         LinearLayout am = card();
         button(am, "أذكار الصباح", true).setOnClickListener(v -> athkar(true));
         button(am, "أذكار المساء", true).setOnClickListener(v -> athkar(false));
+        for (String k : new String[]{"AM", "PM"}) {
+            TextView tb = button(am, "", false);
+            int def = k.equals("AM") ? 6 : 16;
+            String name = k.equals("AM") ? "وقت أذكار الصباح: " : "وقت أذكار المساء: ";
+            Runnable draw = () -> tb.setText(name + String.format("%d:%02d", Reminder.prefs(this).getInt(k + "h", def), Reminder.prefs(this).getInt(k + "m", 0)));
+            draw.run();
+            tb.setOnClickListener(v -> new TimePickerDialog(this, (picker, h, m) -> {
+                Reminder.prefs(this).edit().putInt(k + "h", h).putInt(k + "m", m).apply();
+                Reminder.daily(this);
+                draw.run();
+            }, Reminder.prefs(this).getInt(k + "h", def), Reminder.prefs(this).getInt(k + "m", 0), true).show());
+        }
         TextView dt = button(am, "", false);
         dt.setText(Reminder.prefs(this).getBoolean("daily", false) ? "تذكير الصباح والمساء: مفعّل" : "تذكير الصباح والمساء: متوقف");
         dt.setOnClickListener(v -> {
@@ -104,7 +117,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         String which = getIntent().getStringExtra("athkar");
-        if (which != null) { getIntent().removeExtra("athkar"); athkar(which.equals("AM")); }
+        if (which != null) { getIntent().removeExtra("athkar"); autoPlay = true; athkar(which.equals("AM")); }
         if (isOn()) Reminder.schedule(this);
         refresh();
     }
@@ -158,6 +171,16 @@ public class MainActivity extends Activity {
         LinearLayout l = box();
         l.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         l.setPadding(dp(18), dp(18), dp(18), dp(18));
+        android.media.MediaPlayer mp = android.media.MediaPlayer.create(this, morning ? R.raw.morning : R.raw.evening);
+        TextView play = button(l, "▶ استمع للأذكار", true);
+        play.setOnClickListener(v -> {
+            if (mp.isPlaying()) { mp.pause(); play.setText("▶ استمع للأذكار"); }
+            else { mp.start(); play.setText("⏸ إيقاف مؤقت"); }
+        });
+        mp.setOnCompletionListener(x -> play.setText("▶ استمع للأذكار"));
+        d.setOnDismissListener(x -> mp.release());
+        label(l, "بصوت القارئ أحمد النفيس", 14, GOLD);
+        if (autoPlay) { autoPlay = false; play.performClick(); }
         int text = android.graphics.Color.luminance(NAVY) > 0.5 ? 0xFF1F1B16 : 0xFFFFFFFF;
         String all = new java.util.Scanner(getResources().openRawResource(R.raw.athkar), "UTF-8").useDelimiter("\\A").next();
         java.util.ArrayList<String[]> items = new java.util.ArrayList<>();
