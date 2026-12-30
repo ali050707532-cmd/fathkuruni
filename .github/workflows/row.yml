@@ -1,0 +1,83 @@
+name: Row
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/row.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KEY: ${{ secrets.KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > row.py <<'E'
+          import re
+          s = open('MainActivity.java', encoding='utf-8').read()
+          def edit(old, new):
+              global s
+              assert old in s, old
+              s = s.replace(old, new)
+          if 'LinearLayout row = ' not in s:
+              s = s.replace('LinearLayout opt = card();', 'LinearLayout opt = top;')
+              s = re.sub(r'.*جرّب التنبيه الآن.*\n', '', s)
+              if 'putBoolean("vib"' not in s:
+                  edit('snd.setText(', 'snd.setText(Reminder.prefs(this).getBoolean("vib", false) ? "التنبيه: اهتزاز" : ')
+                  edit('Reminder.prefs(this).edit().putBoolean("mute", !Reminder.prefs(this).getBoolean("mute", false)).apply();',
+                       'boolean m = Reminder.prefs(this).getBoolean("mute", false), vb = Reminder.prefs(this).getBoolean("vib", false); Reminder.prefs(this).edit().putBoolean("mute", !m || vb).putBoolean("vib", !m).apply();')
+              edit('"التكرار: كل "', '"كل "')
+              edit('التنبيه: اهتزاز', '📳 اهتزاز')
+              edit('التنبيه: صامت', '🔇 صامت')
+              edit('التنبيه: بالصوت', '🔊 بالصوت')
+              edit('LinearLayout share = card();', '''TextView tryIt = button(top, "جرّب الآن", false);
+                  tryIt.setOnClickListener(v -> Reminder.show(this));
+                  LinearLayout row = new LinearLayout(this);
+                  for (TextView tv : new TextView[]{every, snd, tryIt}) {
+                      ((ViewGroup) tv.getParent()).removeView(tv);
+                      tv.setTextSize(15);
+                      LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -1, 1);
+                      p.setMargins(dp(3), 0, dp(3), 0);
+                      row.addView(tv, p);
+                  }
+                  LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
+                  rp.topMargin = dp(14);
+                  top.addView(row, rp);
+                  LinearLayout share = card();''')
+          open('MainActivity.java', 'w', encoding='utf-8').write(s)
+          E
+          cat > vib.py <<'E'
+          p = 'app/src/main/java/com/fathkuruni/app/Reminder.java'
+          s = open(p, encoding='utf-8').read()
+          vis = 'ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);'
+          for old, new in [
+              ('IMPORTANCE_DEFAULT', 'IMPORTANCE_HIGH'),
+              ('? "mute" : "voice" + k', '? (prefs(c).getBoolean("vib", false) ? "vib" : "quiet") : "popup" + k'),
+              (vis, vis + ' ch.enableVibration(prefs(c).getBoolean("vib", false)); if (prefs(c).getBoolean("vib", false)) ch.setVibrationPattern(new long[]{0, 500, 250, 500});')]:
+              assert old in s, old
+              s = s.replace(old, new)
+          open(p, 'w', encoding='utf-8').write(s)
+          E
+          python3 row.py
+          git config user.name bot
+          git config user.email bot@users.noreply.github.com
+          git add MainActivity.java
+          git diff --cached --quiet || (git commit -qm "Buttons in a row" && git push)
+          python3 -c "import yaml;r=[x for x in yaml.safe_load(open('.github/workflows/text.yml',encoding='utf-8'))['jobs']['build']['steps'] if x.get('name')=='Build'][0]['run'];assert '\nadd_text\n' in r;open('b.sh','w',encoding='utf-8').write(r.replace('\nadd_text\n','\nadd_text; python3 vib.py\n'))"
+          export GITHUB_RUN_NUMBER=$((1200 + GITHUB_RUN_NUMBER))
+          bash -e b.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fathkuruni-store
+          path: app/build/outputs/bundle/release/app-release.aab
