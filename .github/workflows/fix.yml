@@ -1,0 +1,66 @@
+name: Fix
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/fix.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KEY: ${{ secrets.KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Clean
+        run: |
+          cat > fix.py <<'E'
+          import re, subprocess, yaml
+          def step(f, name):
+              steps = yaml.safe_load(open('.github/workflows/' + f, encoding='utf-8'))['jobs']['build']['steps']
+              return [x for x in steps if x.get('name') == name][0]['run']
+          for f, names in [('row.yml', ['row.py', 'vib.py']), ('split.yml', ['split.py', 'daily.py'])]:
+              run = step(f, 'Build')
+              for n in names:
+                  code = re.search("cat > " + re.escape(n) + " <<'E'\n(.*?)\nE\n", run, re.S).group(1)
+                  open(n, 'w', encoding='utf-8').write(code + '\n')
+          M = 'MainActivity.java'
+          s = open(M, encoding='utf-8').read()
+          if 'void athkar(boolean' in s:
+              s = re.sub(r'LinearLayout am = card\(\);\s*button\(am, "أذكار الصباح والمساء".*?athkar\(\)\);\s*', '', s)
+              s = re.sub(r'void athkar\(\) \{.*?(?=int dp\(int v\))', '', s, flags=re.S)
+              open(M, 'w', encoding='utf-8').write(s)
+          subprocess.run(['python3', 'row.py'], check=True)
+          subprocess.run(['python3', 'split.py'], check=True)
+          subprocess.run(['bash', '-e', '-c', step('final.yml', 'Write script')], check=True)
+          E
+          python3 fix.py
+          git config user.name bot
+          git config user.email bot@users.noreply.github.com
+          git add MainActivity.java
+          git diff --cached --quiet || (git commit -qm "Fix duplicate athkar" && git push)
+      - name: Build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          export GITHUB_RUN_NUMBER=$((5000 + GITHUB_RUN_NUMBER))
+          extra() { mkdir -p app/src/main/res/raw; cp athkar.txt app/src/main/res/raw/; python3 vib.py; python3 daily.py; }
+          python3 patch.py sound.yml
+          extra
+          gradle assembleDebug
+          gh release upload V1 app/build/outputs/apk/debug/app-debug.apk --clobber
+          rm -rf app settings.gradle
+          python3 patch.py store.yml
+          extra
+          gradle bundleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fathkuruni-store
+          path: app/build/outputs/bundle/release/app-release.aab
