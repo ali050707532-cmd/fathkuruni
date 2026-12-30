@@ -42,8 +42,6 @@ public class MainActivity extends Activity {
             Reminder.daily(this);
             dt.setText(on ? "تذكير الصباح والمساء: مفعّل" : "تذكير الصباح والمساء: متوقف");
         });
-        LinearLayout am = card();
-        button(am, "أذكار الصباح والمساء", true).setOnClickListener(v -> athkar());
         for (int i = Reminder.DHIKR.length - 1; i >= 0; i--) dhikr(i);
 
         LinearLayout help = card();
@@ -193,51 +191,6 @@ public class MainActivity extends Activity {
                 continue;
             }
             label(l, body, 21, text).setPadding(0, dp(22), 0, 0);
-            int[] left = {Integer.parseInt(it[0])};
-            TextView b = button(l, "المتبقي: " + left[0], false);
-            b.setOnClickListener(v -> {
-                if (left[0] > 0) left[0]--;
-                b.setText(left[0] == 0 ? "تم ✓" : "المتبقي: " + left[0]);
-            });
-        }
-        label(l, "جمع وترتيب د. مطلق الجاسر", 15, GOLD).setPadding(0, dp(24), 0, 0);
-        button(l, "إغلاق", true).setOnClickListener(v -> d.dismiss());
-        ScrollView sv = new ScrollView(this);
-        sv.setBackgroundColor(NAVY);
-        sv.setFitsSystemWindows(true);
-        sv.addView(l);
-        d.setContentView(sv);
-        d.show();
-    }
-
-    void athkar() {
-        Dialog d = new Dialog(this, android.R.style.Theme_Material_NoActionBar);
-        LinearLayout l = box();
-        l.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        l.setPadding(dp(18), dp(18), dp(18), dp(18));
-        int text = android.graphics.Color.luminance(NAVY) > 0.5 ? 0xFF1F1B16 : 0xFFFFFFFF;
-        String all = new java.util.Scanner(getResources().openRawResource(R.raw.athkar), "UTF-8").useDelimiter("\\A").next();
-        java.util.ArrayList<String[]> items = new java.util.ArrayList<>();
-        int times = 1;
-        for (String line : all.replace("\\", "").split("\n")) {
-            String t = line.trim();
-            if (t.isEmpty()) continue;
-            if (t.startsWith("#") || t.contains("ما يقال")) {
-                times = t.contains("ثلاث") ? 3 : t.contains("أربع") ? 4 : t.contains("سبع") ? 7 : t.contains("عشر") ? 10 : t.contains("مئة مرة") ? 100 : 1;
-                items.add(new String[]{"0", t.replace("#", "").trim()});
-                continue;
-            }
-            String[] last = items.isEmpty() ? null : items.get(items.size() - 1);
-            if (last != null && !last[0].equals("0") && (t.startsWith("[") || last[1].endsWith(":")))
-                last[1] += "\n" + t;
-            else items.add(new String[]{"" + times, t});
-        }
-        for (String[] it : items) {
-            if (it[0].equals("0")) {
-                label(l, it[1], 24, GOLD).setPadding(0, dp(28), 0, 0);
-                continue;
-            }
-            label(l, it[1], 21, text).setPadding(0, dp(22), 0, 0);
             int[] left = {Integer.parseInt(it[0])};
             TextView b = button(l, "المتبقي: " + left[0], false);
             b.setOnClickListener(v -> {
