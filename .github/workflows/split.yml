@@ -1,0 +1,114 @@
+name: Split
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/split.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KEY: ${{ secrets.KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > split.py <<'E'
+          s = open('MainActivity.java', encoding='utf-8').read()
+          def edit(old, new):
+              global s
+              assert old in s, old
+              s = s.replace(old, new, 1)
+          if 'void athkar(boolean' not in s:
+              edit('void athkar() {', 'void athkar(boolean morning) {')
+              edit('button(am, "أذكار الصباح والمساء", true).setOnClickListener(v -> athkar());', r'''button(am, "أذكار الصباح", true).setOnClickListener(v -> athkar(true));
+                  button(am, "أذكار المساء", true).setOnClickListener(v -> athkar(false));
+                  TextView dt = button(am, "", false);
+                  dt.setText(Reminder.prefs(this).getBoolean("daily", false) ? "تذكير الصباح والمساء: مفعّل" : "تذكير الصباح والمساء: متوقف");
+                  dt.setOnClickListener(v -> {
+                      boolean on = !Reminder.prefs(this).getBoolean("daily", false);
+                      Reminder.prefs(this).edit().putBoolean("daily", on).apply();
+                      Reminder.daily(this);
+                      dt.setText(on ? "تذكير الصباح والمساء: مفعّل" : "تذكير الصباح والمساء: متوقف");
+                  });''')
+              edit('for (String[] it : items) {', r'''for (String[] it : items) {
+                      String body = it[1];
+                      if (morning && body.contains("يقال في المساء")) continue;
+                      if (!morning && body.contains("يقال في الصباح")) continue;
+                      int at = body.indexOf("\n[");
+                      if (at >= 0 && body.substring(at).contains("المساء")) {
+                          String note = body.substring(at + 1);
+                          if (morning) body = body.substring(0, at);
+                          else if (note.length() > 60) body = note.replaceAll("^\\[[^:]*:|\\]\\.?\\s*$", "").trim();
+                      }
+                      if (it[0].equals("0") && body.contains("أذكار الصباح والمساء")) body = morning ? "أذكار الصباح" : "أذكار المساء";''')
+              edit('label(l, it[1], 24, GOLD)', 'label(l, body, 24, GOLD)')
+              edit('label(l, it[1], 21, text)', 'label(l, body, 21, text)')
+              edit('super.onResume();', '''super.onResume();
+                  String which = getIntent().getStringExtra("athkar");
+                  if (which != null) { getIntent().removeExtra("athkar"); athkar(which.equals("AM")); }''')
+          open('MainActivity.java', 'w', encoding='utf-8').write(s)
+          E
+          cat > daily.py <<'E'
+          p = 'app/src/main/java/com/fathkuruni/app/Reminder.java'
+          s = open(p, encoding='utf-8').read()
+          first = 'if (!prefs(c).getBoolean("on", false)) return;'
+          end = 'static PendingIntent alarm(Context c) {'
+          assert first in s and end in s
+          s = s.replace(first, '''String a = i.getAction();
+                  if ("AM".equals(a) || "PM".equals(a)) { if (prefs(c).getBoolean("daily", false)) { remind(c, a); daily(c); } return; }
+                  if (!"SHOW".equals(a)) daily(c);
+                  ''' + first)
+          s = s.replace(end, '''static void daily(Context c) {
+                  AlarmManager am = c.getSystemService(AlarmManager.class);
+                  for (String a : new String[]{"AM", "PM"}) {
+                      PendingIntent p = PendingIntent.getBroadcast(c, a.equals("AM") ? 11 : 12, new Intent(c, Reminder.class).setAction(a), PendingIntent.FLAG_IMMUTABLE);
+                      am.cancel(p);
+                      if (!prefs(c).getBoolean("daily", false)) continue;
+                      Calendar t = Calendar.getInstance();
+                      t.set(Calendar.HOUR_OF_DAY, a.equals("AM") ? 6 : 16);
+                      t.set(Calendar.MINUTE, 0);
+                      t.set(Calendar.SECOND, 0);
+                      if (t.getTimeInMillis() <= System.currentTimeMillis() + 60000) t.add(Calendar.DATE, 1);
+                      am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t.getTimeInMillis(), p);
+                  }
+              }
+
+              static void remind(Context c, String a) {
+                  NotificationManager nm = c.getSystemService(NotificationManager.class);
+                  nm.createNotificationChannel(new NotificationChannel("daily", "أذكار الصباح والمساء", NotificationManager.IMPORTANCE_HIGH));
+                  Intent open = new Intent(c, MainActivity.class).putExtra("athkar", a).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                  nm.notify(a.equals("AM") ? 21 : 22, new Notification.Builder(c, "daily")
+                      .setSmallIcon(android.R.drawable.ic_popup_reminder)
+                      .setContentTitle(a.equals("AM") ? "أذكار الصباح" : "أذكار المساء")
+                      .setContentText("حان وقت قراءتها")
+                      .setContentIntent(PendingIntent.getActivity(c, a.equals("AM") ? 21 : 22, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))
+                      .setAutoCancel(true)
+                      .build());
+              }
+
+              ''' + end)
+          open(p, 'w', encoding='utf-8').write(s)
+          E
+          python3 split.py
+          git config user.name bot
+          git config user.email bot@users.noreply.github.com
+          git add MainActivity.java
+          git diff --cached --quiet || (git commit -qm "Split athkar" && git push)
+          python3 -c "import yaml;r=[x for x in yaml.safe_load(open('.github/workflows/row.yml',encoding='utf-8'))['jobs']['build']['steps'] if x.get('name')=='Build'][0]['run'];assert 'python3 vib.py' in r;open('r.sh','w',encoding='utf-8').write(r.replace('python3 vib.py','python3 vib.py; python3 daily.py'))"
+          export GITHUB_RUN_NUMBER=$((500 + GITHUB_RUN_NUMBER))
+          bash -e r.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fathkuruni-store
+          path: app/build/outputs/bundle/release/app-release.aab
