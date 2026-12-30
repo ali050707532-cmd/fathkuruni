@@ -38,7 +38,7 @@ public class MainActivity extends Activity {
         for (String k : new String[]{"AM", "PM"}) {
             TextView tb = button(am, "", false);
             int def = k.equals("AM") ? 6 : 16;
-            String name = k.equals("AM") ? "وقت أذكار الصباح: " : "وقت أذكار المساء: ";
+            String name = k.equals("AM") ? "الصباح " : "المساء ";
             Runnable draw = () -> tb.setText(name + String.format("%d:%02d", Reminder.prefs(this).getInt(k + "h", def), Reminder.prefs(this).getInt(k + "m", 0)));
             draw.run();
             tb.setOnClickListener(v -> new TimePickerDialog(this, (picker, h, m) -> {
@@ -48,13 +48,25 @@ public class MainActivity extends Activity {
             }, Reminder.prefs(this).getInt(k + "h", def), Reminder.prefs(this).getInt(k + "m", 0), true).show());
         }
         TextView dt = button(am, "", false);
-        dt.setText(Reminder.prefs(this).getBoolean("daily", false) ? "تذكير الصباح والمساء: مفعّل" : "تذكير الصباح والمساء: متوقف");
+        dt.setText(Reminder.prefs(this).getBoolean("daily", false) ? "التذكير: مفعّل" : "التذكير: متوقف");
         dt.setOnClickListener(v -> {
             boolean on = !Reminder.prefs(this).getBoolean("daily", false);
             Reminder.prefs(this).edit().putBoolean("daily", on).apply();
             Reminder.daily(this);
-            dt.setText(on ? "تذكير الصباح والمساء: مفعّل" : "تذكير الصباح والمساء: متوقف");
+            dt.setText(on ? "التذكير: مفعّل" : "التذكير: متوقف");
         });
+        LinearLayout tr = new LinearLayout(this);
+        for (int n = 0; n < 3; n++) {
+            TextView tv = (TextView) am.getChildAt(2);
+            am.removeViewAt(2);
+            tv.setTextSize(15);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -1, 1);
+            p.setMargins(dp(3), 0, dp(3), 0);
+            tr.addView(tv, p);
+        }
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-1, -2);
+        tp.topMargin = dp(14);
+        am.addView(tr, tp);
         for (int i = Reminder.DHIKR.length - 1; i >= 0; i--) dhikr(i);
 
         LinearLayout help = card();
