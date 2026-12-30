@@ -51,7 +51,7 @@ public class MainActivity extends Activity {
         TextView snd = button(opt, "", false);
         Runnable show = () -> {
             every.setText("التكرار: كل " + Reminder.prefs(this).getInt("every", 30) + " دقيقة");
-            snd.setText(Reminder.prefs(this).getBoolean("mute", false) ? "التنبيه: صامت" : "التنبيه: بالصوت");
+            snd.setText(Reminder.prefs(this).getBoolean("vib", false) ? "التنبيه: اهتزاز" : Reminder.prefs(this).getBoolean("mute", false) ? "التنبيه: صامت" : "التنبيه: بالصوت");
         };
         every.setOnClickListener(v -> {
             int x = Reminder.prefs(this).getInt("every", 30);
@@ -61,7 +61,7 @@ public class MainActivity extends Activity {
             show.run();
         });
         snd.setOnClickListener(v -> {
-            Reminder.prefs(this).edit().putBoolean("mute", !Reminder.prefs(this).getBoolean("mute", false)).apply();
+            boolean m = Reminder.prefs(this).getBoolean("mute", false), vb = Reminder.prefs(this).getBoolean("vib", false); Reminder.prefs(this).edit().putBoolean("mute", !m || vb).putBoolean("vib", !m).apply();
             show.run();
         });
         show.run();
