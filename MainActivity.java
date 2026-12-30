@@ -30,7 +30,6 @@ public class MainActivity extends Activity {
         status = label(top, "", 18, 0xFF1F1B16);
         toggle = button(top, "", true);
         toggle.setOnClickListener(v -> set(!isOn()));
-        button(top, "جرّب التنبيه الآن", false).setOnClickListener(v -> Reminder.show(this));
 
         LinearLayout am = card();
         button(am, "أذكار الصباح والمساء", true).setOnClickListener(v -> athkar());
@@ -46,12 +45,12 @@ public class MainActivity extends Activity {
             }
         });
 
-        LinearLayout opt = card();
+        LinearLayout opt = top;
         TextView every = button(opt, "", false);
         TextView snd = button(opt, "", false);
         Runnable show = () -> {
-            every.setText("التكرار: كل " + Reminder.prefs(this).getInt("every", 30) + " دقيقة");
-            snd.setText(Reminder.prefs(this).getBoolean("vib", false) ? "التنبيه: اهتزاز" : Reminder.prefs(this).getBoolean("mute", false) ? "التنبيه: صامت" : "التنبيه: بالصوت");
+            every.setText("كل " + Reminder.prefs(this).getInt("every", 30) + " دقيقة");
+            snd.setText(Reminder.prefs(this).getBoolean("vib", false) ? "📳 اهتزاز" : Reminder.prefs(this).getBoolean("mute", false) ? "🔇 صامت" : "🔊 بالصوت");
         };
         every.setOnClickListener(v -> {
             int x = Reminder.prefs(this).getInt("every", 30);
@@ -65,6 +64,19 @@ public class MainActivity extends Activity {
             show.run();
         });
         show.run();
+        TextView tryIt = button(top, "جرّب الآن", false);
+        tryIt.setOnClickListener(v -> Reminder.show(this));
+        LinearLayout row = new LinearLayout(this);
+        for (TextView tv : new TextView[]{every, snd, tryIt}) {
+            ((ViewGroup) tv.getParent()).removeView(tv);
+            tv.setTextSize(15);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -1, 1);
+            p.setMargins(dp(3), 0, dp(3), 0);
+            row.addView(tv, p);
+        }
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
+        rp.topMargin = dp(14);
+        top.addView(row, rp);
         LinearLayout share = card();
         label(share, "الدالّ على الخير كفاعله", 18, 0xFF1F1B16);
         button(share, "انشر التطبيق", true).setOnClickListener(v ->
