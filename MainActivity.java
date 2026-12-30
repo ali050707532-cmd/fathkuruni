@@ -185,7 +185,18 @@ public class MainActivity extends Activity {
                 if (morning) body = body.substring(0, at);
                 else if (note.length() > 60) body = note.replaceAll("^\\[[^:]*:|\\]\\.?\\s*$", "").trim();
             }
-            if (it[0].equals("0") && body.contains("أذكار الصباح والمساء")) body = morning ? "أذكار الصباح" : "أذكار المساء";
+            if (!morning) { // evening
+    body = body.replace("أصبحنا وأصبح", "أمسينا وأمسى");
+    body = body.replace("أصبحنا على", "أمسينا على");
+    body = body.replace("ما أصبح بي", "ما أمسى بي");
+    body = body.replace("إني أصبحت", "إني أمسيت");
+    body = body.replace("هذا اليوم وخير ما بعده", "هذه الليلة وخير ما بعدها");
+    body = body.replace("هذا اليوم وشر ما بعده", "هذه الليلة وشر ما بعدها");
+    body = body.replace("خير هذا اليوم: فتحه، ونصره، ونوره، وبركته، وهداه", "خير هذه الليلة: فتحها، ونصرها، ونورها، وبركتها، وهداها");
+    body = body.replace("شر ما فيه وشر ما بعده", "شر ما فيها وشر ما بعدها");
+    body = body.replaceAll("\\n\\[وفي المساء[^\\]]*\\]\\.?", "");
+}
+if (it[0].equals("0") && body.contains("أذكار الصباح والمساء")) body = morning ? "أذكار الصباح" : "أذكار المساء";
             if (it[0].equals("0")) {
                 label(l, body, 24, GOLD).setPadding(0, dp(28), 0, 0);
                 continue;
