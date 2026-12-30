@@ -1,0 +1,47 @@
+name: Dhikr
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/dhikr.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KEY: ${{ secrets.KEY }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Build
+        run: |
+          cat > dhikr.py <<'E'
+          import re
+          p = 'app/src/main/java/com/fathkuruni/app/Reminder.java'
+          s = open(p, encoding='utf-8').read()
+          s, n = re.subn('"سبحان الله وبحمده والحمد لله[^"]*"',
+              '"سبحان الله عدد خلقه، سبحان الله رضا نفسه، سبحان الله زنة عرشه، سبحان الله مداد كلماته. (ثلاث مرات)"', s)
+          assert n == 1
+          for old, new in [('getBoolean("mute", false) ? null : android.net.Uri.parse(', 'getBoolean("mute", false) || k == 0 ? null : android.net.Uri.parse('),
+                           ('"popup" + k', '"popup2" + k')]:
+              assert old in s, old
+              s = s.replace(old, new)
+          open(p, 'w', encoding='utf-8').write(s)
+          E
+          python3 -c "import yaml;t=yaml.safe_load(open('.github/workflows/av.yml',encoding='utf-8'))['jobs']['build']['steps'];[open(n+'.sh','w',encoding='utf-8').write([x for x in t if x.get('name')==n][0]['run']) for n in ('Edit','Build')]"
+          bash -e Edit.sh
+          grep -q 'python3 time.py;' Build.sh
+          sed -i 's/python3 time.py;/python3 time.py; python3 dhikr.py;/' Build.sh
+          export GITHUB_RUN_NUMBER=$((2000 + GITHUB_RUN_NUMBER))
+          bash -e Build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fathkuruni-store
+          path: app/build/outputs/bundle/release/app-release.aab
