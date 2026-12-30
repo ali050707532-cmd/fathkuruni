@@ -32,7 +32,16 @@ public class MainActivity extends Activity {
         toggle.setOnClickListener(v -> set(!isOn()));
 
         LinearLayout am = card();
-        button(am, "أذكار الصباح والمساء", true).setOnClickListener(v -> athkar());
+        button(am, "أذكار الصباح", true).setOnClickListener(v -> athkar(true));
+        button(am, "أذكار المساء", true).setOnClickListener(v -> athkar(false));
+        TextView dt = button(am, "", false);
+        dt.setText(Reminder.prefs(this).getBoolean("daily", false) ? "تذكير الصباح والمساء: مفعّل" : "تذكير الصباح والمساء: متوقف");
+        dt.setOnClickListener(v -> {
+            boolean on = !Reminder.prefs(this).getBoolean("daily", false);
+            Reminder.prefs(this).edit().putBoolean("daily", on).apply();
+            Reminder.daily(this);
+            dt.setText(on ? "تذكير الصباح والمساء: مفعّل" : "تذكير الصباح والمساء: متوقف");
+        });
         for (int i = Reminder.DHIKR.length - 1; i >= 0; i--) dhikr(i);
 
         LinearLayout help = card();
@@ -94,6 +103,8 @@ public class MainActivity extends Activity {
 
     protected void onResume() {
         super.onResume();
+        String which = getIntent().getStringExtra("athkar");
+        if (which != null) { getIntent().removeExtra("athkar"); athkar(which.equals("AM")); }
         if (isOn()) Reminder.schedule(this);
         refresh();
     }
@@ -142,7 +153,7 @@ public class MainActivity extends Activity {
         status.setText("التنبيه القادم: " + String.format("%d:%02d", h, m));
     }
 
-    void athkar() {
+    void athkar(boolean morning) {
         Dialog d = new Dialog(this, android.R.style.Theme_Material_NoActionBar);
         LinearLayout l = box();
         l.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
@@ -165,11 +176,21 @@ public class MainActivity extends Activity {
             else items.add(new String[]{"" + times, t});
         }
         for (String[] it : items) {
+            String body = it[1];
+            if (morning && body.contains("يقال في المساء")) continue;
+            if (!morning && body.contains("يقال في الصباح")) continue;
+            int at = body.indexOf("\n[");
+            if (at >= 0 && body.substring(at).contains("المساء")) {
+                String note = body.substring(at + 1);
+                if (morning) body = body.substring(0, at);
+                else if (note.length() > 60) body = note.replaceAll("^\\[[^:]*:|\\]\\.?\\s*$", "").trim();
+            }
+            if (it[0].equals("0") && body.contains("أذكار الصباح والمساء")) body = morning ? "أذكار الصباح" : "أذكار المساء";
             if (it[0].equals("0")) {
-                label(l, it[1], 24, GOLD).setPadding(0, dp(28), 0, 0);
+                label(l, body, 24, GOLD).setPadding(0, dp(28), 0, 0);
                 continue;
             }
-            label(l, it[1], 21, text).setPadding(0, dp(22), 0, 0);
+            label(l, body, 21, text).setPadding(0, dp(22), 0, 0);
             int[] left = {Integer.parseInt(it[0])};
             TextView b = button(l, "المتبقي: " + left[0], false);
             b.setOnClickListener(v -> {
