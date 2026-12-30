@@ -1,0 +1,73 @@
+name: Evening
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/evening.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KEY: ${{ secrets.KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Edit
+        run: |
+          cat > edit.py <<'E'
+          import re, subprocess, yaml
+          M = 'MainActivity.java'
+          s = open(M, encoding='utf-8').read()
+          anchor = 'if (it[0].equals("0") && body.contains("أذكار الصباح والمساء"))'
+          pairs = [("أصبحنا وأصبح", "أمسينا وأمسى"), ("أصبحنا على", "أمسينا على"), ("ما أصبح بي", "ما أمسى بي"), ("إني أصبحت", "إني أمسيت"),
+                   ("هذا اليوم وخير ما بعده", "هذه الليلة وخير ما بعدها"), ("هذا اليوم وشر ما بعده", "هذه الليلة وشر ما بعدها"),
+                   ("خير هذا اليوم: فتحه، ونصره، ونوره، وبركته، وهداه", "خير هذه الليلة: فتحها، ونصرها، ونورها، وبركتها، وهداها"),
+                   ("شر ما فيه وشر ما بعده", "شر ما فيها وشر ما بعدها")]
+          text = open('athkar.txt', encoding='utf-8').read()
+          for old, new in pairs:
+              assert old in text, old
+          if '// evening' not in s:
+              assert anchor in s
+              java = 'if (!morning) { // evening\n'
+              java += ''.join('    body = body.replace("%s", "%s");\n' % p for p in pairs)
+              java += r'    body = body.replaceAll("\\n\\[وفي المساء[^\\]]*\\]\\.?", "");' + '\n}\n'
+              s = s.replace(anchor, java + anchor, 1)
+              open(M, 'w', encoding='utf-8').write(s)
+          for f, n in [('row.yml', 'vib.py'), ('split.yml', 'daily.py')]:
+              steps = yaml.safe_load(open('.github/workflows/' + f, encoding='utf-8'))['jobs']['build']['steps']
+              run = [x for x in steps if x.get('name') == 'Build'][0]['run']
+              code = re.search("cat > " + re.escape(n) + " <<'E'\n(.*?)\nE\n", run, re.S).group(1)
+              open(n, 'w', encoding='utf-8').write(code + '\n')
+          steps = yaml.safe_load(open('.github/workflows/final.yml', encoding='utf-8'))['jobs']['build']['steps']
+          subprocess.run(['bash', '-e', '-c', [x for x in steps if x.get('name') == 'Write script'][0]['run']], check=True)
+          E
+          python3 edit.py
+          git config user.name bot
+          git config user.email bot@users.noreply.github.com
+          git add MainActivity.java
+          git diff --cached --quiet || (git commit -qm "Evening wording" && git push)
+      - name: Build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          export GITHUB_RUN_NUMBER=$((6000 + GITHUB_RUN_NUMBER))
+          extra() { mkdir -p app/src/main/res/raw; cp athkar.txt app/src/main/res/raw/; python3 vib.py; python3 daily.py; }
+          python3 patch.py sound.yml
+          extra
+          gradle assembleDebug
+          gh release upload V1 app/build/outputs/apk/debug/app-debug.apk --clobber
+          rm -rf app settings.gradle
+          python3 patch.py store.yml
+          extra
+          gradle bundleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fathkuruni-store
+          path: app/build/outputs/bundle/release/app-release.aab
