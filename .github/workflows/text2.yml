@@ -1,0 +1,50 @@
+name: Card
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/text2.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KEY: ${{ secrets.KEY }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Build
+        run: |
+          cat > card.py <<'E'
+          s = open('Player.java', encoding='utf-8').read()
+          def edit(old, new):
+              global s
+              assert old in s, old
+              s = s.replace(old, new, 1)
+          edit('PendingIntent stop =', 'String text = a.startsWith("D") ? Reminder.DHIKR[a.equals("D1") ? 1 : 2] : "اضغط للإيقاف";\n        NotificationChannel hc = new NotificationChannel("show", "عرض الذكر", NotificationManager.IMPORTANCE_HIGH);\n        hc.setSound(null, null);\n        getSystemService(NotificationManager.class).createNotificationChannel(hc);\n        getSystemService(NotificationManager.class).cancel(30);\n        PendingIntent stop =')
+          edit('new Notification.Builder(this, "play")', 'new Notification.Builder(this, a.startsWith("D") ? "show" : "play")')
+          edit('.setContentText("اضغط للإيقاف")', '.setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text))\n            .addAction(new Notification.Action.Builder(null, "إيقاف", stop).build())')
+          edit('mp.setOnCompletionListener(x -> stopSelf());', 'mp.setOnCompletionListener(x -> { if (a.startsWith("D")) stopForeground(false); stopSelf(); });')
+          open('Player.java', 'w', encoding='utf-8').write(s)
+          E
+          python3 - <<'E'
+          import yaml
+          t = yaml.safe_load(open('.github/workflows/sound2.yml', encoding='utf-8'))['jobs']['build']['steps']
+          run = [x for x in t if x.get('name') == 'Build'][0]['run']
+          old = r'python3 voice.py\n'
+          assert old in run
+          open('go.sh', 'w', encoding='utf-8').write(run.replace(old, old + r'python3 card.py\n'))
+          E
+          export GITHUB_RUN_NUMBER=$((2000 + GITHUB_RUN_NUMBER))
+          bash -e go.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fathkuruni-store
+          path: app/build/outputs/bundle/release/app-release.aab
