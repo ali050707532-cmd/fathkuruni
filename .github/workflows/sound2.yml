@@ -1,0 +1,56 @@
+name: Voice
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/sound2.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KEY: ${{ secrets.KEY }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Build
+        run: |
+          cat > voice.py <<'E'
+          def edit(path, old, new):
+              s = open(path, encoding='utf-8').read()
+              assert old in s, old
+              open(path, 'w', encoding='utf-8').write(s.replace(old, new))
+          edit('Player.java', '.setContentTitle(am ?', '.setContentTitle(a.startsWith("D") ? "فذكروني أذكركم" : am ?')
+          edit('Player.java', 'am ? R.raw.morning : R.raw.evening',
+               'a.equals("D1") ? R.raw.dhikr2 : a.equals("D2") ? R.raw.dhikr3 : am ? R.raw.morning : R.raw.evening')
+          code = r'''
+          import re
+          s = open(R, encoding='utf-8').read()
+          s, n = re.subn(r'ch\.setSound\(.*?;', 'ch.setSound(null, null);', s)
+          assert n == 1 and '"popup4" + k' in s and 'nm.notify(1, ' in s
+          s = s.replace('"popup4" + k', '"banner"')
+          s = s.replace('nm.notify(1, ', 'nm.cancel(1); if (!prefs(c).getBoolean("mute", false) && k > 0 && c.getSystemService(android.media.AudioManager.class).getRingerMode() == 2) { try { c.startForegroundService(new Intent(c, Player.class).setAction("D" + k)); } catch (Exception e) { } } nm.notify(1, ')
+          open(R, 'w', encoding='utf-8').write(s)
+          '''
+          open('more.py', 'a', encoding='utf-8').write(code)
+          E
+          python3 - <<'E'
+          import yaml
+          t = yaml.safe_load(open('.github/workflows/last.yml', encoding='utf-8'))['jobs']['build']['steps']
+          run = [x for x in t if x.get('name') == 'Build'][0]['run']
+          assert 'bash -e Edit.sh' in run
+          open('all.sh', 'w', encoding='utf-8').write(run.replace('bash -e Edit.sh', 'python3 voice.py\nbash -e Edit.sh'))
+          E
+          export GITHUB_RUN_NUMBER=$((100 + GITHUB_RUN_NUMBER))
+          bash -e all.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fathkuruni-store
+          path: app/build/outputs/bundle/release/app-release.aab
