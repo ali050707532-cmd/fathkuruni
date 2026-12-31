@@ -1,0 +1,51 @@
+name: Banner
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/banner.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KEY: ${{ secrets.KEY }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Build
+        run: |
+          cat > fix3.py <<'E'
+          s = open('more.py', encoding='utf-8').read()
+          assert '\'"banner"\'' in s
+          s = s.replace('\'"banner"\'', '\'"quiet"\'')
+          s += r'''
+          s = open(R, encoding='utf-8').read()
+          m = re.search(r'nm\.cancel\(1\); (if \(!prefs.*?)(nm\.notify\(1, .*?\.build\(\)\);)', s, re.S)
+          assert m
+          s = s[:m.start()] + 'nm.cancel(1); ' + m.group(2) + ' ' + m.group(1) + s[m.end():]
+          open(R, 'w', encoding='utf-8').write(s)
+          '''
+          open('more.py', 'w', encoding='utf-8').write(s)
+          E
+          python3 - <<'E'
+          import yaml
+          t = yaml.safe_load(open('.github/workflows/sound2.yml', encoding='utf-8'))['jobs']['build']['steps']
+          run = [x for x in t if x.get('name') == 'Build'][0]['run']
+          old = r'python3 voice.py\n'
+          assert old in run
+          open('go.sh', 'w', encoding='utf-8').write(run.replace(old, old + r'python3 fix3.py\n'))
+          E
+          export GITHUB_RUN_NUMBER=$((1000 + GITHUB_RUN_NUMBER))
+          bash -e go.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fathkuruni-store
+          path: app/build/outputs/bundle/release/app-release.aab
